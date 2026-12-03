@@ -14,6 +14,75 @@ U2OS indexes that vault, watches the accounts you connect, and runs your routine
 
 Start with the [overview](docs/overview.md), then [the vault](docs/vault.md) and [routines](docs/routines.md). [ADR 0007](docs/adr/0007-owned-vault-is-the-digital-self.md) records why the vault is the centre, and [PLAN.md](PLAN.md) is the roadmap. [ADR 0010](docs/adr/0010-lean-core-bundled-addons.md) sets the direction for a lean core with bundled add-ons, and [add-ons](docs/addons.md) specifies the contract. [PROMPT.md](PROMPT.md) is the historical product specification, not onboarding documentation.
 
+> Known limitations are listed in the [Limitations](#limitations) section below.
+
+## Status and verification
+
+- **Status:** working prototype, self-described pre-alpha. Not validated with real accounts and a real model (see [Project status](#project-status)).
+- **Source review (2026-12-02):** policy engine, data-processing policy, action queue store and worker, run store, loopback security, MCP client, README and SECURITY were read and match the descriptions here.
+- **Tests run (2026-12-03, Node v22.22.0, `npm install` first):** `npm test` ran 1941 tests: 1903 pass, 8 fail, 30 skipped, in about 9.6 minutes on a 2-core machine. All 8 failures are in `tests/jobs-mcp.test.js` and report `No Chromium found: run npx playwright install chromium` (the job-hunt MCP server tests expect a Playwright Chromium that was not installed). One earlier run also failed `job-hunt-operations.test.js` "GET /api/job-hunt/operations is read only ..." which passed on the second run, so it may be timing-sensitive. The Playwright end-to-end suite (`npm run test:e2e`) was not run.
+- **App run locally:** the isolated demo home (`npm run demo`, deterministic mock model and mock connectors) started on loopback, accepted owner setup, and showed the morning briefing, a policy-gated approval and the audit "Why?" links in headless Chromium.
+- **Not verified:** any real model, any real account (Gmail, Calendar, IMAP/SMTP), the MCP job-hunt server against live job boards, Docker/systemd/launchd deployment, the Playwright e2e suite, personal-mode `npm start`, voice.
+
+## Screenshots
+
+Captured from the running app in the isolated demo home, with deterministic fixture data (not real accounts, not a real model). The sample names and `.example` email addresses come from `server/seed/seed.js`.
+
+![U2OS home dashboard in the demo home showing one item that needs a decision (an email send with Approve, Reject and Why? controls), the day's journal and system trust panel](docs/screenshots/demo-home.png)
+
+*Home dashboard after one "Review my day" request: a consequential action (sending an email) is waiting for owner approval under the policy rule `email.send:fallback-confirm`; the notification action ran automatically.*
+
+![U2OS morning briefing with schedule, tasks, email and an approval card for an email reply, next to the agent chat panel showing "Waiting for approval"](docs/screenshots/demo-approval-pending.png)
+
+*Morning briefing and agent panel: the email reply is proposed but not sent until Approve is pressed. The chat footer text "Demo planner: responses and actions use deterministic fixtures" is the app's own notice.*
+
+## Architecture
+
+```mermaid
+flowchart TD
+  V[Markdown vault] --> I[Indexer / SQLite memory]
+  I --> D{Data-processing policy: context filter}
+  R[Routines, triggers, chat, voice] --> P[Planner: replaceable model]
+  D --> P
+  P --> A{Action policy: allow / confirm / never}
+  A -->|confirm| AP[Approval manager]
+  A -->|allow| Q[Durable action queue]
+  AP --> Q
+  Q --> T[Tools / MCP servers]
+  T --> E[Event log, audit, Why? views]
+```
+
+Compared with the "How it works" sketch above, this diagram shows the data-processing policy as a filter on the context (`server/agent/context-assembler.js`, `context-privacy-filter.js`) that is built for the planner, which is where it is applied in source, rather than as a gate on each proposed action. Action policy and approvals gate each proposed action before the durable queue.
+
+## Quick start (verified path: demo home)
+
+Only the isolated demo was run (Node v22.22.0, npm 11.17.0). Personal mode (`npm start`) was not run.
+
+```sh
+npm install                                        # 62 packages
+npm run demo -- --home /path/to/empty-dir --port 4000   # loopback only; mock model and connectors
+```
+
+Open the printed `http://127.0.0.1:<port>` URL, create a local owner passphrase (12+ characters), step through or skip the onboarding wizard, then use **Review my day** on the Briefing page as described in [docs/demo.md](docs/demo.md).
+
+## Tests
+
+```sh
+npm test            # node --test tests/*.test.js
+npm run test:e2e    # Playwright; NOT RUN by this review
+```
+
+Observed: 1941 tests, 1903 pass, 8 fail, 30 skipped (about 9.6 minutes, 2 cores). The 8 failures are environmental (`No Chromium found` in `tests/jobs-mcp.test.js`); run `npx playwright install chromium` to try them. Run `npm test` with a throwaway `HOME`/`U2OS_HOME` so it does not touch an existing home.
+
+## Limitations
+
+- Pre-alpha: not validated in daily use with real accounts and a real model.
+- The deterministic planner and connector mocks exist for the demo only; real-model behaviour is unproven.
+- Relies on the experimental `node:sqlite`.
+- The vault is plain text; protection depends on the user's disk encryption.
+- Voice similarity is explicitly not authentication.
+- A full `npm test` run takes about 10 minutes and had 8 environment-dependent failures here (above).
+
 ## How it works
 
 ```text
