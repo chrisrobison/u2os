@@ -33,7 +33,7 @@
     "js-yaml": "^4.1.0",
     "mailparser": "^3.9.28",
     "nodemailer": "^10.0.10",
-    "ws": "^8.21.3"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
